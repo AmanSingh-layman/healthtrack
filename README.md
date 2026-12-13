@@ -29,7 +29,6 @@ HealthTrack is a lightweight full-stack web application that enables patients to
 ```text
 healthtrack/
 ├── app/
-│   ├── __init__.py
 │   ├── database.py      # SQLite engine & request-scoped DB session dependency
 │   ├── models.py        # SymptomLog ORM model, CHECK constraint, composite index
 │   ├── schemas.py       # Strict Pydantic v2 input/output validation schemas
