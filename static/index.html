@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HealthTrack — Patient Symptom Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-10">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <h1 class="text-xl font-bold text-teal-700 tracking-tight">HealthTrack</h1>
+        <p class="text-xs text-slate-500">Patient Symptom Logging & 30-Day Severity Insights</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <label for="activePatientInput" class="text-sm font-medium text-slate-600">Patient ID:</label>
+        <input
+          id="activePatientInput"
+          type="text"
+          value="patient_001"
+          class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-40 focus:outline-none focus:ring-2 focus:ring-teal-500"
+          placeholder="e.g. patient_001"
+        />
+        <button
+          id="loadPatientBtn"
+          type="button"
+          class="bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium px-3.5 py-1.5 rounded-lg transition"
+        >
+          Load
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Feedback Banners -->
+    <div id="errorBanner" class="hidden bg-red-50 border border-red-300 text-red-800 px-4 py-3 rounded-lg flex items-start justify-between gap-4" role="alert">
+      <div>
+        <p class="font-semibold text-sm">Error</p>
+        <p id="errorText" class="text-sm mt-0.5"></p>
+      </div>
+      <button type="button" onclick="hideBanners()" class="text-red-500 hover:text-red-700 font-bold text-lg leading-none">×</button>
+    </div>
+
+    <div id="successBanner" class="hidden bg-emerald-50 border border-emerald-300 text-emerald-800 px-4 py-3 rounded-lg flex items-start justify-between gap-4" role="status">
+      <div>
+        <p class="font-semibold text-sm">Success</p>
+        <p id="successText" class="text-sm mt-0.5"></p>
+      </div>
+      <button type="button" onclick="hideBanners()" class="text-emerald-600 hover:text-emerald-800 font-bold text-lg leading-none">×</button>
+    </div>
+
+    <!-- Top Grid: Log Form + 30-Day Trend Chart -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Symptom Submission Form -->
+      <section class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+        <h2 class="text-base font-semibold text-slate-800 mb-4">Log a New Symptom</h2>
+        <form id="symptomForm" class="space-y-4" novalidate>
+          <div>
+            <label for="symptomDescription" class="block text-sm font-medium text-slate-700 mb-1">
+              Symptom Description <span class="text-red-500">*</span>
+            </label>
+            <textarea
+              id="symptomDescription"
+              rows="3"
+              maxlength="500"
+              placeholder="e.g., Persistent throbbing headache behind the eyes"
+              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+            ></textarea>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="severityInput" class="block text-sm font-medium text-slate-700">
+                Severity (1 – 10) <span class="text-red-500">*</span>
+              </label>
+              <span id="severityBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">5 / 10</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <input
+                id="severitySlider"
+                type="range"
+                min="1"
+                max="10"
+                value="5"
+                class="w-full accent-teal-600 cursor-pointer"
+              />
+              <input
+                id="severityInput"
+                type="number"
+                min="1"
+                max="10"
+                step="1"
+                value="5"
+                class="w-20 border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+            </div>
+            <p class="text-xs text-slate-400 mt-1">1 = Mild, 5 = Moderate, 10 = Severe</p>
+          </div>
+
+          <div>
+            <label for="timestampInput" class="block text-sm font-medium text-slate-700 mb-1">
+              Timestamp <span class="text-slate-400 font-normal">(optional — defaults to now)</span>
+            </label>
+            <input
+              id="timestampInput"
+              type="datetime-local"
+              class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+            />
+          </div>
+
+          <button
+            id="submitBtn"
+            type="submit"
+            class="w-full bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-medium text-sm py-2.5 rounded-lg transition"
+          >
+            Submit Symptom Log
+          </button>
+        </form>
+      </section>
+
+      <!-- 30-Day Severity Trend Chart -->
+      <section class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-800">30-Day Average Severity Trend</h2>
+            <p class="text-xs text-slate-500">Daily average severity across the last 30 days (UTC)</p>
+          </div>
+          <div class="flex items-center gap-4 text-xs">
+            <div class="bg-slate-100 px-3 py-1.5 rounded-lg">
+              <span class="text-slate-500">30d Entries:</span>
+              <span id="statCount" class="font-semibold text-slate-800 ml-1">0</span>
+            </div>
+            <div class="bg-slate-100 px-3 py-1.5 rounded-lg">
+              <span class="text-slate-500">30d Avg:</span>
+              <span id="statAvg" class="font-semibold text-slate-800 ml-1">—</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="relative flex-1 min-h-[250px] flex items-center justify-center">
+          <canvas id="trendChart"></canvas>
+          <p id="chartEmptyMsg" class="hidden text-sm text-slate-400 absolute">
+            No symptom entries in the last 30 days for this patient.
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Symptom Logs Table (Ascending Order: Latest at Bottom) -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-semibold text-slate-800">Logged Symptoms</h2>
+          <p class="text-xs text-slate-500">Sorted chronologically (oldest first, latest entries at the bottom)</p>
+        </div>
+        <span id="tableCountBadge" class="text-xs font-medium bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full">
+          0 entries
+        </span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+              <th class="px-5 py-3 w-16">#</th>
+              <th class="px-5 py-3 w-52">Timestamp</th>
+              <th class="px-5 py-3">Symptom Description</th>
+              <th class="px-5 py-3 w-32 text-center">Severity</th>
+            </tr>
+          </thead>
+          <tbody id="symptomTableBody" class="divide-y divide-slate-100 text-sm">
+            <tr>
+              <td colspan="4" class="px-5 py-8 text-center text-slate-400">Loading symptom logs...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const activePatientInput = document.getElementById("activePatientInput");
+    const loadPatientBtn = document.getElementById("loadPatientBtn");
+    const symptomForm = document.getElementById("symptomForm");
+    const symptomDescription = document.getElementById("symptomDescription");
+    const severitySlider = document.getElementById("severitySlider");
+    const severityInput = document.getElementById("severityInput");
+    const severityBadge = document.getElementById("severityBadge");
+    const timestampInput = document.getElementById("timestampInput");
+    const submitBtn = document.getElementById("submitBtn");
+
+    const errorBanner = document.getElementById("errorBanner");
+    const errorText = document.getElementById("errorText");
+    const successBanner = document.getElementById("successBanner");
+    const successText = document.getElementById("successText");
+
+    const symptomTableBody = document.getElementById("symptomTableBody");
+    const tableCountBadge = document.getElementById("tableCountBadge");
+    const statCount = document.getElementById("statCount");
+    const statAvg = document.getElementById("statAvg");
+    const chartEmptyMsg = document.getElementById("chartEmptyMsg");
+
+    let trendChartInstance = null;
+
+    function hideBanners() {
+      errorBanner.classList.add("hidden");
+      successBanner.classList.add("hidden");
+    }
+
+    function showError(message) {
+      successBanner.classList.add("hidden");
+      errorText.textContent = message;
+      errorBanner.classList.remove("hidden");
+    }
+
+    function showSuccess(message) {
+      errorBanner.classList.add("hidden");
+      successText.textContent = message;
+      successBanner.classList.remove("hidden");
+    }
+
+    function getSeverityStyle(severity) {
+      if (severity <= 3) return "bg-emerald-100 text-emerald-800";
+      if (severity <= 6) return "bg-amber-100 text-amber-800";
+      return "bg-red-100 text-red-800";
+    }
+
+    function updateSeverityBadge(val) {
+      const num = Number(val);
+      severityBadge.textContent = `${val} / 10`;
+      severityBadge.className = `text-xs font-semibold px-2 py-0.5 rounded-full ${
+        num >= 1 && num <= 10 ? getSeverityStyle(num) : "bg-red-100 text-red-800"
+      }`;
+    }
+
+    severitySlider.addEventListener("input", () => {
+      severityInput.value = severitySlider.value;
+      updateSeverityBadge(severitySlider.value);
+    });
+
+    severityInput.addEventListener("input", () => {
+      const val = Number(severityInput.value);
+      if (val >= 1 && val <= 10) {
+        severitySlider.value = val;
+      }
+      updateSeverityBadge(severityInput.value);
+    });
+
+    function formatTimestamp(isoString) {
+      const dt = new Date(isoString);
+      if (Number.isNaN(dt.getTime())) return isoString;
+      return dt.toLocaleString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+
+    function renderTable(logs) {
+      symptomTableBody.innerHTML = "";
+      tableCountBadge.textContent = `${logs.length} ${logs.length === 1 ? "entry" : "entries"}`;
+
+      if (logs.length === 0) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 4;
+        cell.className = "px-5 py-8 text-center text-slate-400";
+        cell.textContent = "No symptom logs found for this patient yet.";
+        row.appendChild(cell);
+        symptomTableBody.appendChild(row);
+        return;
+      }
+
+      logs.forEach((log, index) => {
+        const row = document.createElement("tr");
+        row.className = "hover:bg-slate-50 transition";
+
+        const idxCell = document.createElement("td");
+        idxCell.className = "px-5 py-3 text-slate-400 font-mono text-xs";
+        idxCell.textContent = String(index + 1);
+
+        const timeCell = document.createElement("td");
+        timeCell.className = "px-5 py-3 text-slate-600 whitespace-nowrap";
+        timeCell.textContent = formatTimestamp(log.timestamp);
+
+        const descCell = document.createElement("td");
+        descCell.className = "px-5 py-3 text-slate-800";
+        descCell.textContent = log.symptom_description;
+
+        const sevCell = document.createElement("td");
+        sevCell.className = "px-5 py-3 text-center";
+        const badge = document.createElement("span");
+        badge.className = `inline-block text-xs font-semibold px-2.5 py-1 rounded-full ${getSeverityStyle(log.severity)}`;
+        badge.textContent = `${log.severity} / 10`;
+        sevCell.appendChild(badge);
+
+        row.append(idxCell, timeCell, descCell, sevCell);
+        symptomTableBody.appendChild(row);
+      });
+    }
+
+    function renderTrendChart(trendData) {
+      statCount.textContent = String(trendData.total_entries);
+      statAvg.textContent =
+        trendData.overall_average_severity !== null
+          ? `${trendData.overall_average_severity} / 10`
+          : "—";
+
+      const points = trendData.daily_trends || [];
+      const canvas = document.getElementById("trendChart");
+
+      if (trendChartInstance) {
+        trendChartInstance.destroy();
+        trendChartInstance = null;
+      }
+
+      if (points.length === 0) {
+        chartEmptyMsg.classList.remove("hidden");
+        return;
+      }
+
+      chartEmptyMsg.classList.add("hidden");
+
+      const labels = points.map((p) => p.date);
+      const values = points.map((p) => p.average_severity);
+      const counts = points.map((p) => p.entry_count);
+
+      trendChartInstance = new Chart(canvas, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Daily Average Severity",
+              data: values,
+              borderColor: "#0d9488",
+              backgroundColor: "rgba(13, 148, 136, 0.12)",
+              fill: true,
+              tension: 0.25,
+              pointRadius: 4,
+              pointHoverRadius: 6,
+              pointBackgroundColor: "#0d9488",
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              min: 0,
+              max: 10,
+              ticks: { stepSize: 2 },
+              title: { display: true, text: "Severity (1–10)" },
+            },
+            x: {
+              title: { display: true, text: "Date (UTC)" },
+            },
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                afterLabel: (ctx) => `Entries logged: ${counts[ctx.dataIndex]}`,
+              },
+            },
+          },
+        },
+      });
+    }
+
+    async function loadPatientData() {
+      const patientId = activePatientInput.value.trim();
+      if (!patientId) {
+        showError("Please enter a valid Patient ID.");
+        return;
+      }
+
+      try {
+        const [logsRes, trendsRes] = await Promise.all([
+          fetch(`/api/symptoms/${encodeURIComponent(patientId)}`),
+          fetch(`/api/symptoms/${encodeURIComponent(patientId)}/trends`),
+        ]);
+
+        if (!logsRes.ok || !trendsRes.ok) {
+          throw new Error(`Server returned status ${!logsRes.ok ? logsRes.status : trendsRes.status}.`);
+        }
+
+        const [logs, trends] = await Promise.all([logsRes.json(), trendsRes.json()]);
+        renderTable(logs);
+        renderTrendChart(trends);
+      } catch (err) {
+        showError(
+          `Unable to load patient data. Please check your network connection or verify the server is running. (${err.message})`
+        );
+      }
+    }
+
+    symptomForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideBanners();
+
+      const patientId = activePatientInput.value.trim();
+      const description = symptomDescription.value.trim();
+      const rawSeverity = severityInput.value.trim();
+      const severityNum = Number(rawSeverity);
+
+      if (!patientId) {
+        showError("Patient ID is required.");
+        return;
+      }
+      if (!description) {
+        showError("Symptom description cannot be empty.");
+        return;
+      }
+      if (!Number.isInteger(severityNum) || severityNum < 1 || severityNum > 10) {
+        showError("Severity must be a whole number between 1 and 10.");
+        return;
+      }
+
+      const payload = {
+        patient_id: patientId,
+        symptom_description: description,
+        severity: severityNum,
+      };
+
+      if (timestampInput.value) {
+        payload.timestamp = new Date(timestampInput.value).toISOString();
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Submitting...";
+
+      try {
+        const res = await fetch("/api/symptoms", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        const body = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          const msg = body.message || body.detail || `Submission failed (HTTP ${res.status}).`;
+          showError(msg);
+          return;
+        }
+
+        showSuccess(body.message || "Symptom log recorded successfully.");
+        symptomDescription.value = "";
+        timestampInput.value = "";
+        await loadPatientData();
+      } catch (err) {
+        showError(
+          "Network error: could not reach the HealthTrack server. Please check your connection and try again."
+        );
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Submit Symptom Log";
+      }
+    });
+
+    loadPatientBtn.addEventListener("click", () => {
+      hideBanners();
+      loadPatientData();
+    });
+
+    activePatientInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        hideBanners();
+        loadPatientData();
+      }
+    });
+
+    // Initial load
+    loadPatientData();
+  </script>
+</body>
+</html>
